@@ -1,0 +1,12 @@
+# Normalise line endings in the repo (index = LF) so generated files
+# (capacitor gradle files, etc.) stop showing dirty under Windows core.autocrlf=true.
+* text=auto eol=lf
+
+# Never touch bytes of binary assets.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.tif binary
+*.xlsx binary
+*.pdf binary
