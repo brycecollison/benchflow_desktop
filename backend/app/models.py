@@ -79,6 +79,30 @@ class ExperimentDB(SQLModel, table=True):
     rev: int = Field(default=0, index=True)
     device_id: str = Field(default="")  # last writer
 
+class ProtocolDB(SQLModel, table=True):
+    """A reusable protocol template. Not notebook sync content: it has no rev/tombstone and
+    never travels to the phone; it rides along in the db file (backups) only."""
+    __tablename__ = "protocols"
+    id: str = Field(primary_key=True)
+    name: str
+    description: Optional[str] = Field(default="")
+    current_version: int = Field(default=1)
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
+
+class ProtocolVersionDB(SQLModel, table=True):
+    """One immutable snapshot of a protocol. Every edit appends a version; nothing is overwritten."""
+    __tablename__ = "protocol_versions"
+    id: str = Field(primary_key=True)
+    protocol_id: str = Field(foreign_key="protocols.id", index=True)
+    version: int
+    name: str
+    description: Optional[str] = Field(default="")
+    # [{key, name, content, duration}] - key is a builtin phase id, or "" for a custom phase
+    phases: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    note: Optional[str] = Field(default="")
+    created_at: datetime = Field(default_factory=utc_now)
+
 class ExperimentDependencyDB(SQLModel, table=True):
     __tablename__ = "experiment_dependencies"
     experiment_id: str = Field(foreign_key="experiments.id", primary_key=True)

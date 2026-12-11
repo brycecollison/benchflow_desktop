@@ -7,6 +7,7 @@ import { AllProjectsView } from './components/Views/AllProjectsView';
 import { PapersOverviewView } from './components/Views/PapersOverviewView';
 import { CalendarView } from './components/Views/CalendarView';
 import { GanttView } from './components/Views/GanttView';
+import { ProtocolsView } from './components/Views/ProtocolsView';
 import { SettingsView } from './components/Views/SettingsView';
 import { ExperimentModal } from './components/Modal/ExperimentModal';
 import { GlobalDialogModal } from './components/Modal/GlobalDialogModal';
@@ -61,6 +62,7 @@ export const App: React.FC = () => {
           {view.type === 'pp' && <PapersOverviewView />}
           {view.type === 'calendar' && <CalendarView />}
           {view.type === 'gantt' && <GanttView />}
+          {view.type === 'protocols' && <ProtocolsView />}
           {view.type === 'settings' && <SettingsView />}
         </div>
       </main>

@@ -5,9 +5,11 @@ import type {
   ExperimentStatus,
   PriorityLevel,
   WorkflowPhaseKey,
+  Protocol,
+  CustomPhase,
 } from '../types/lab';
 import { promptSelectDialog } from '../store/useDialogStore';
-import type { PromptSelectField } from '../store/useDialogStore';
+import type { PromptSelectField, PromptResult } from '../store/useDialogStore';
 import {
   STATUS_LIST,
   PRIORITY_LIST,
@@ -22,6 +24,7 @@ export interface PromptCreateExperimentParams {
   parentExp?: Experiment;
   title?: string;
   message?: string;
+  protocols?: Protocol[];
 }
 
 export interface CreatedExperimentData {
@@ -30,22 +33,29 @@ export interface CreatedExperimentData {
   status: ExperimentStatus;
   priority: PriorityLevel;
   phases: (WorkflowPhaseKey | string)[];
+  /** Custom phase definitions from a protocol template, if one was selected. */
+  customPhases?: CustomPhase[];
+  /** Built-in phase content/duration from a protocol template, keyed by phase key. */
+  builtinPhaseContent?: Record<string, { content?: string; duration?: string }>;
 }
 
-/** Only built-in phases are selectable when creating an experiment. */
+/** Selected phases from the multi-select chips; empty by default - phases are created by the
+ * user (or come from a protocol template), never pre-selected. */
 function parsePhasesValue(raw?: string): WorkflowPhaseKey[] {
-  if (raw === undefined) return [...ALL_WORKFLOW_PHASES];
+  if (!raw) return [];
   const selected = raw.split(',').map((key) => key.trim());
   return ALL_WORKFLOW_PHASES.filter((key) => selected.includes(key));
 }
 
 /**
- * Prompts the user to create a new experiment with status, priority, and paper selection:
- * 1. Status dropdown defaults to 'Planning'.
- * 2. Priority dropdown defaults to 'Med'.
- * 3. If the project has exactly one assigned paper, the experiment automatically inherits it.
- * 4. If the project has more than one assigned paper, those papers are displayed in a dropdown
+ * Prompts the user to create a new experiment with status, priority, paper and an optional
+ * protocol template:
+ * 1. Status dropdown defaults to 'Planning'; priority defaults to 'Med'.
+ * 2. If the project has exactly one assigned paper, the experiment automatically inherits it.
+ * 3. If the project has more than one assigned paper, those papers are displayed in a dropdown
  *    select menu with the paper having the most assigned experiments pre-selected by default.
+ * 4. A protocol template (if chosen) populates the experiment's phases; otherwise the user
+ *    picks phases manually (none by default).
  */
 export async function promptCreateExperiment({
   project,
@@ -53,6 +63,7 @@ export async function promptCreateExperiment({
   parentExp,
   title = 'New Experiment',
   message,
+  protocols = [],
 }: PromptCreateExperimentParams): Promise<CreatedExperimentData | null> {
   // Collect assigned papers for this project
   const assignedPaperIds = new Set<string>([
@@ -91,43 +102,83 @@ export async function promptCreateExperiment({
     defaultValue: 'Med',
   };
 
-  // Common Phases field: one or multiple workflow phases to include (default: all built-ins)
+  // Protocol template: its phases replace the manual phase selection when chosen
+  const templateField: PromptSelectField = {
+    id: 'template',
+    label: 'Protocol Template',
+    options: [
+      { value: '', label: 'No template' },
+      ...protocols.map((p) => ({ value: p.id, label: p.name })),
+    ],
+    defaultValue: '',
+  };
+
+  // Phases field: none selected by default; ignored when a template is chosen
   const phasesField: PromptSelectField = {
     id: 'phases',
-    label: 'Phases',
+    label: 'Phases (ignored when a template is selected)',
     multi: true,
     options: ALL_WORKFLOW_PHASES.map((pk) => ({
       value: pk,
       label: WORKFLOW_PHASES[pk].label,
     })),
-    defaultValue: ALL_WORKFLOW_PHASES.join(','),
+    defaultValue: '',
   };
+
+  /** Turn the dialog result into experiment data, applying the selected template if any. */
+  const finish = (res: PromptResult, paperId: string): CreatedExperimentData => {
+    const base = {
+      name: res.value.trim(),
+      paperId,
+      status: (res.fieldValues?.status as ExperimentStatus) || 'Planning',
+      priority: (res.fieldValues?.priority as PriorityLevel) ?? 'Med',
+    };
+    const template = protocols.find((p) => p.id === (res.fieldValues?.template || ''));
+    if (template) {
+      const phases: (WorkflowPhaseKey | string)[] = [];
+      const customPhases: CustomPhase[] = [];
+      const builtinPhaseContent: Record<string, { content?: string; duration?: string }> = {};
+      for (const ph of template.phases) {
+        if (ph.key) {
+          phases.push(ph.key);
+          builtinPhaseContent[ph.key] = { content: ph.content || undefined, duration: ph.duration || undefined };
+        } else if (ph.name) {
+          const id = `phase_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          customPhases.push({
+            id,
+            name: ph.name,
+            content: ph.content || '',
+            duration: ph.duration || '',
+            completed: false,
+            startDate: '',
+            endDate: '',
+          });
+          phases.push(id);
+        }
+      }
+      return { ...base, phases, customPhases, builtinPhaseContent };
+    }
+    return { ...base, phases: parsePhasesValue(res.fieldValues?.phases) };
+  };
+
+  const dialogFields = (extra?: PromptSelectField) =>
+    extra ? [statusField, priorityField, extra, templateField, phasesField]
+          : [statusField, priorityField, templateField, phasesField];
 
   // Case 1: Exactly 1 paper assigned -> automatically inherit it
   if (assignedPapers.length === 1) {
     const inheritedPaper = assignedPapers[0];
-    const defaultMsg =
-      message ||
-      `Add an experiment to "${project.name}" (Paper: ${inheritedPaper.name}):`;
-
     const res = await promptSelectDialog({
       title,
-      message: defaultMsg,
+      message: message || `Add an experiment to "${project.name}" (Paper: ${inheritedPaper.name}):`,
       placeholder: 'e.g., Western Blot Validation',
       confirmLabel: 'Add Experiment',
       inputLabel: 'Experiment Name',
-      selectFields: [statusField, priorityField, phasesField],
+      selectFields: dialogFields(),
     });
 
     if (!res || !res.value.trim()) return null;
-    const parsed = parsePhasesValue(res.fieldValues?.phases);
-    return {
-      name: res.value.trim(),
-      paperId: inheritedPaper.id,
-      status: (res.fieldValues?.status as ExperimentStatus) || 'Planning',
-      priority: (res.fieldValues?.priority as PriorityLevel) ?? 'Med',
-      phases: parsed,
-    };
+    return finish(res, inheritedPaper.id);
   }
 
   // Case 2: More than 1 paper assigned -> show paper dropdown alongside status & priority
@@ -178,18 +229,11 @@ export async function promptCreateExperiment({
       placeholder: 'e.g., Western Blot Validation',
       confirmLabel: 'Add Experiment',
       inputLabel: 'Experiment Name',
-      selectFields: [statusField, priorityField, paperField, phasesField],
+      selectFields: dialogFields(paperField),
     });
 
     if (!res || !res.value.trim()) return null;
-    const parsed = parsePhasesValue(res.fieldValues?.phases);
-    return {
-      name: res.value.trim(),
-      paperId: res.fieldValues?.paper || defaultPaperId,
-      status: (res.fieldValues?.status as ExperimentStatus) || 'Planning',
-      priority: (res.fieldValues?.priority as PriorityLevel) ?? 'Med',
-      phases: parsed,
-    };
+    return finish(res, res.fieldValues?.paper || defaultPaperId);
   }
 
   // Case 3: No papers assigned to the project
@@ -199,16 +243,9 @@ export async function promptCreateExperiment({
     placeholder: 'e.g., Western Blot Validation',
     confirmLabel: 'Add Experiment',
     inputLabel: 'Experiment Name',
-    selectFields: [statusField, priorityField, phasesField],
+    selectFields: dialogFields(),
   });
 
   if (!res || !res.value.trim()) return null;
-  const parsed = parsePhasesValue(res.fieldValues?.phases);
-  return {
-    name: res.value.trim(),
-    paperId: '',
-    status: (res.fieldValues?.status as ExperimentStatus) || 'Planning',
-    priority: (res.fieldValues?.priority as PriorityLevel) ?? 'Med',
-    phases: parsed,
-  };
+  return finish(res, '');
 }

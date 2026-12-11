@@ -5,7 +5,7 @@ import uuid
 import shutil
 from pathlib import Path
 from datetime import datetime, timezone
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, Request
@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 from urllib.parse import urlsplit
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, select, delete
 
 from app.schemas import LabState, UploadResponse
 from app.image_processor import process_uploaded_file
@@ -21,7 +21,7 @@ from app.database import init_db, get_session, engine, DB_PATH
 from app.paths import BASE_DIR, DATA_DIR, FRONTEND_DIST, UPLOAD_DIR, STATE_FILE
 from app import seed as seeding
 from app import update as updater
-from app.models import ExperimentDB, ProjectDB, PaperDB
+from app.models import ExperimentDB, ProjectDB, PaperDB, ProtocolDB, ProtocolVersionDB
 from app.db_service import (
     init_data_if_empty,
     get_lab_state,
@@ -341,6 +341,146 @@ def update_state(state: LabState, session: Session = Depends(get_session)):
 def get_changes(since: int, session: Session = Depends(get_session)):
     """What changed after rev `since` (phone edits, mostly): the open window polls this."""
     return changes_since(session, since)
+
+
+# -- protocol templates (Protocols page; applied when creating an experiment) ----------------
+# Versioned: every edit appends a ProtocolVersionDB row, so history is never overwritten.
+
+BUILTIN_PROTOCOL_PHASES = {"experimentalProtocol", "dataAcquisition", "dataAnalysis"}
+
+
+class ProtocolPhasePayload(BaseModel):
+    key: str = ""  # builtin phase id, or "" for a custom phase (name required)
+    name: str = ""
+    content: str = ""
+    duration: str = ""
+
+
+class ProtocolCreatePayload(BaseModel):
+    name: str
+    description: str = ""
+    phases: List[ProtocolPhasePayload] = []
+
+
+class ProtocolUpdatePayload(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    phases: Optional[List[ProtocolPhasePayload]] = None
+    note: str = ""
+
+
+def _validate_protocol_phases(phases: List[ProtocolPhasePayload]) -> List[Dict[str, Any]]:
+    cleaned = []
+    for p in phases:
+        if p.key and p.key not in BUILTIN_PROTOCOL_PHASES:
+            raise HTTPException(status_code=400, detail=f"Unknown phase key: {p.key}")
+        if not p.key and not p.name.strip():
+            raise HTTPException(status_code=400, detail="A custom phase needs a name")
+        cleaned.append({"key": p.key, "name": p.name.strip(), "content": p.content, "duration": p.duration})
+    return cleaned
+
+
+def _version_dict(v: ProtocolVersionDB) -> Dict[str, Any]:
+    return {
+        "id": v.id, "version": v.version, "name": v.name, "description": v.description or "",
+        "phases": v.phases or [], "note": v.note or "", "created_at": v.created_at.isoformat(),
+    }
+
+
+@app.get("/api/protocols")
+def list_protocols(session: Session = Depends(get_session)):
+    protocols = session.exec(select(ProtocolDB).order_by(ProtocolDB.name)).all()
+    result = []
+    for p in protocols:
+        latest = session.exec(
+            select(ProtocolVersionDB).where(ProtocolVersionDB.protocol_id == p.id)
+            .order_by(ProtocolVersionDB.version.desc())
+        ).first()
+        result.append({
+            "id": p.id, "name": p.name, "description": p.description or "",
+            "current_version": p.current_version, "updated_at": p.updated_at.isoformat(),
+            "phases": (latest.phases if latest else []) or [],
+        })
+    return result
+
+
+@app.post("/api/protocols")
+def create_protocol(payload: ProtocolCreatePayload, session: Session = Depends(get_session)):
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="name is required")
+    phases = _validate_protocol_phases(payload.phases)
+    now = datetime.now(timezone.utc)
+    protocol = ProtocolDB(id=uuid.uuid4().hex, name=name, description=payload.description.strip(),
+                          current_version=1, created_at=now, updated_at=now)
+    session.add(protocol)
+    session.add(ProtocolVersionDB(id=uuid.uuid4().hex, protocol_id=protocol.id, version=1,
+                                  name=name, description=protocol.description or "", phases=phases,
+                                  note="Created", created_at=now))
+    session.commit()
+    return {"id": protocol.id, "name": protocol.name, "description": protocol.description,
+            "current_version": 1, "updated_at": now.isoformat(), "phases": phases}
+
+
+@app.get("/api/protocols/{protocol_id}")
+def get_protocol(protocol_id: str, session: Session = Depends(get_session)):
+    protocol = session.get(ProtocolDB, protocol_id)
+    if not protocol:
+        raise HTTPException(status_code=404, detail="Protocol not found")
+    versions = session.exec(
+        select(ProtocolVersionDB).where(ProtocolVersionDB.protocol_id == protocol_id)
+        .order_by(ProtocolVersionDB.version.desc())
+    ).all()
+    return {
+        "id": protocol.id, "name": protocol.name, "description": protocol.description or "",
+        "current_version": protocol.current_version, "updated_at": protocol.updated_at.isoformat(),
+        "versions": [_version_dict(v) for v in versions],
+    }
+
+
+@app.put("/api/protocols/{protocol_id}")
+def update_protocol(protocol_id: str, payload: ProtocolUpdatePayload, session: Session = Depends(get_session)):
+    protocol = session.get(ProtocolDB, protocol_id)
+    if not protocol:
+        raise HTTPException(status_code=404, detail="Protocol not found")
+    if payload.name is not None:
+        if not payload.name.strip():
+            raise HTTPException(status_code=400, detail="name is required")
+        protocol.name = payload.name.strip()
+    if payload.description is not None:
+        protocol.description = payload.description.strip()
+    if payload.phases is not None:
+        phases = _validate_protocol_phases(payload.phases)
+    else:  # rename/description-only edit: keep the phases of the latest version
+        latest = session.exec(
+            select(ProtocolVersionDB).where(ProtocolVersionDB.protocol_id == protocol_id)
+            .order_by(ProtocolVersionDB.version.desc())
+        ).first()
+        phases = (latest.phases if latest else []) or []
+    protocol.current_version += 1
+    protocol.updated_at = datetime.now(timezone.utc)
+    session.add(ProtocolVersionDB(
+        id=uuid.uuid4().hex, protocol_id=protocol.id, version=protocol.current_version,
+        name=protocol.name, description=protocol.description or "",
+        phases=phases if phases is not None else [], note=payload.note.strip(),
+        created_at=protocol.updated_at,
+    ))
+    session.commit()
+    return {"id": protocol.id, "name": protocol.name, "description": protocol.description,
+            "current_version": protocol.current_version, "updated_at": protocol.updated_at.isoformat(),
+            "phases": phases}
+
+
+@app.delete("/api/protocols/{protocol_id}")
+def delete_protocol(protocol_id: str, session: Session = Depends(get_session)):
+    protocol = session.get(ProtocolDB, protocol_id)
+    if not protocol:
+        raise HTTPException(status_code=404, detail="Protocol not found")
+    # Bulk delete first: the FK order of unit-of-work deletes is not guaranteed.
+    session.exec(delete(ProtocolVersionDB).where(ProtocolVersionDB.protocol_id == protocol_id))
+    session.delete(protocol)
+    session.commit()
+    return {"status": "deleted", "id": protocol_id}
 
 
 # -- phone pairing (the window side; the phone talks to app/mobile_sync/api.py) ----------

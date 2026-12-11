@@ -15,6 +15,8 @@ import type {
   CustomPhase,
   CalendarEventItem,
   NodePosition,
+  Protocol,
+  ProtocolPhase,
 } from '../types/lab';
 import {
   getExperimentPhases,
@@ -43,8 +45,9 @@ interface LabStore extends LabState {
   view: ViewState;
   filters: FilterState;
   activeModalExpId: string | null;
-  isModalFullScreen: boolean;
   activeModalPhaseKey: string | null;
+  /** Protocol templates (Protocols page), loaded from /api/protocols. Not notebook sync content. */
+  protocols: Protocol[];
   isDarkMode: boolean;
   isLoading: boolean;
   isSaving: boolean;
@@ -65,9 +68,8 @@ interface LabStore extends LabState {
   setFilterNot: (key: FilterKey, isNot: boolean) => void;
   clearFilter: (key: FilterKey) => void;
   resetFilters: () => void;
-  openModal: (expId: string, fullScreen?: boolean, phaseKey?: string) => void;
+  openModal: (expId: string, phaseKey?: string) => void;
   closeModal: () => void;
-  toggleModalFullScreen: () => void;
   toggleDarkMode: () => void;
   snapToGrid: boolean;
   showGrid: boolean;
@@ -111,7 +113,8 @@ interface LabStore extends LabState {
     priority?: PriorityLevel,
     phases?: (WorkflowPhaseKey | string)[],
     insertDownstream?: boolean,
-    customPhases?: CustomPhase[]
+    customPhases?: CustomPhase[],
+    builtinPhaseContent?: Record<string, { content?: string; duration?: string }>
   ) => string;
   addCustomPhase: (
     projectId: string,
@@ -160,6 +163,16 @@ interface LabStore extends LabState {
     sourceId: string,
     targetId: string
   ) => void;
+
+  // Protocol Actions
+  loadProtocols: () => Promise<void>;
+  fetchProtocol: (id: string) => Promise<Protocol | null>;
+  createProtocol: (name: string, description: string, phases: ProtocolPhase[]) => Promise<Protocol | null>;
+  updateProtocol: (
+    id: string,
+    updates: { name?: string; description?: string; phases?: ProtocolPhase[]; note?: string }
+  ) => Promise<Protocol | null>;
+  deleteProtocol: (id: string) => Promise<void>;
 
   // Block Actions
   addBlock: (projectId: string, expId: string, block: ELNBlock) => void;
@@ -212,8 +225,8 @@ export const useLabStore = create<LabStore>((set, get) => ({
   view: { type: 'calendar' },
   filters: { ...DEFAULT_FILTERS },
   activeModalExpId: null,
-  isModalFullScreen: false,
   activeModalPhaseKey: null,
+  protocols: [],
   isDarkMode:
     window.matchMedia &&
     window.matchMedia('(prefers-color-scheme: dark)').matches,
@@ -291,6 +304,7 @@ export const useLabStore = create<LabStore>((set, get) => ({
         const normalizedProjects = normalizeProjects(data.projects);
         startFrom(normalizedProjects, data.rev);
         void get().loadConflicts();
+        void get().loadProtocols();
         if (sync.rev !== null && !pollTimer) {
           pollTimer = setInterval(async () => {
             if (sync.rev === null || get().isSaving) return;
@@ -441,13 +455,10 @@ export const useLabStore = create<LabStore>((set, get) => ({
   resetFilters: () =>
     set({ filters: { ...DEFAULT_FILTERS } }),
 
-  openModal: (expId, fullScreen = false, phaseKey) =>
-    set({ activeModalExpId: expId, isModalFullScreen: fullScreen, activeModalPhaseKey: phaseKey ?? null }),
+  openModal: (expId, phaseKey) =>
+    set({ activeModalExpId: expId, activeModalPhaseKey: phaseKey ?? null }),
 
-  closeModal: () => set({ activeModalExpId: null, isModalFullScreen: false, activeModalPhaseKey: null }),
-
-  toggleModalFullScreen: () =>
-    set((state) => ({ isModalFullScreen: !state.isModalFullScreen })),
+  closeModal: () => set({ activeModalExpId: null, activeModalPhaseKey: null }),
 
   toggleDarkMode: () => {
     set((state) => {
@@ -721,6 +732,65 @@ export const useLabStore = create<LabStore>((set, get) => ({
     get().saveState();
   },
 
+  loadProtocols: async () => {
+    try {
+      const res = await fetch('/api/protocols');
+      if (res.ok) set({ protocols: await res.json() });
+    } catch {
+      // the Protocols page retries when it opens
+    }
+  },
+
+  fetchProtocol: async (id) => {
+    try {
+      const res = await fetch(`/api/protocols/${encodeURIComponent(id)}`);
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
+    }
+  },
+
+  createProtocol: async (name, description, phases) => {
+    try {
+      const res = await fetch('/api/protocols', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, description, phases }),
+      });
+      if (!res.ok) return null;
+      const created = await res.json();
+      await get().loadProtocols();
+      return created;
+    } catch {
+      return null;
+    }
+  },
+
+  updateProtocol: async (id, updates) => {
+    try {
+      const res = await fetch(`/api/protocols/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+      if (!res.ok) return null;
+      const updated = await res.json();
+      await get().loadProtocols();
+      return updated;
+    } catch {
+      return null;
+    }
+  },
+
+  deleteProtocol: async (id) => {
+    try {
+      await fetch(`/api/protocols/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    } catch {
+      // fall through: refresh regardless
+    }
+    set((state) => ({ protocols: state.protocols.filter((p) => p.id !== id) }));
+  },
+
   addExperiment: (
     projectId: string,
     name: string,
@@ -730,7 +800,8 @@ export const useLabStore = create<LabStore>((set, get) => ({
     priority: PriorityLevel = 'Med',
     phases?: (WorkflowPhaseKey | string)[],
     insertDownstream = false,
-    customPhases?: CustomPhase[]
+    customPhases?: CustomPhase[],
+    builtinPhaseContent?: Record<string, { content?: string; duration?: string }>
   ) => {
     const state = get();
     const proj = state.projects.find((p) => p.id === projectId);
@@ -776,6 +847,13 @@ export const useLabStore = create<LabStore>((set, get) => ({
       ...(phases !== undefined ? { phases } : {}),
       ...(customPhases && customPhases.length > 0 ? { customPhases } : {}),
     };
+    if (builtinPhaseContent) {
+      for (const [key, val] of Object.entries(builtinPhaseContent)) {
+        if (!['experimentalProtocol', 'dataAcquisition', 'dataAnalysis'].includes(key)) continue;
+        if (val.content) (newExp as any)[key] = val.content;
+        if (val.duration) (newExp as any)[`${key}Duration`] = val.duration;
+      }
+    }
     set((s) => ({
       projects: s.projects.map((p) =>
         p.id === projectId

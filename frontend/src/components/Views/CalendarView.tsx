@@ -804,7 +804,7 @@ export const CalendarView: React.FC = () => {
             })
           }
           onDragEnd={handleDragEnd}
-          onClick={() => openModal(ev.experimentId, true, ev.phaseKey)}
+          onClick={() => openModal(ev.experimentId, ev.phaseKey)}
           onDragOver={(e) => {
             if (activeDragItem && activeDragItem.type === 'move') {
               e.preventDefault();
@@ -1005,7 +1005,7 @@ export const CalendarView: React.FC = () => {
           })
         }
         onDragEnd={handleDragEnd}
-        onClick={() => openModal(ev.experimentId, true, ev.phaseKey)}
+        onClick={() => openModal(ev.experimentId, ev.phaseKey)}
         onDragOver={(e) => {
           if (activeDragItem && activeDragItem.type === 'move') {
             e.preventDefault();
@@ -1831,7 +1831,7 @@ export const CalendarView: React.FC = () => {
                             })
                           }
                           onDragEnd={handleDragEnd}
-                          onClick={() => openModal(group.experimentId, true, ph.phaseKey)}
+                          onClick={() => openModal(group.experimentId, ph.phaseKey)}
                           className={`flex items-center justify-between p-1.5 rounded-lg border text-xs cursor-grab active:cursor-grabbing hover:shadow-2xs transition-all select-none ${meta.colorTheme.bg} ${meta.colorTheme.border}`}
                         >
                           <div className="flex items-center gap-1.5 min-w-0">

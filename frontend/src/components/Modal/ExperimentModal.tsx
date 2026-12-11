@@ -18,8 +18,6 @@ import { sectionBlocks, sectionOwnership } from '../../utils/sectionAttachments'
 import { phaseDate } from '../../utils/schedule';
 import {
   X,
-  Maximize2,
-  Minimize2,
   Columns2,
   Trash2,
   Microscope,
@@ -38,8 +36,6 @@ import {
   Clock,
   Calendar,
   AlertTriangle,
-  ChevronDown,
-  ChevronRight,
   Plus,
   Pencil,
 } from 'lucide-react';
@@ -48,8 +44,6 @@ import { confirmDialog, promptDialog, useDialogStore } from '../../store/useDial
 const SectionTextEditor = lazy(() => import('./SectionTextEditor').then((module) => ({ default: module.SectionTextEditor })));
 
 type SectionKey = ExperimentSectionKey;
-
-type ActiveSectionTab = 'all' | SectionKey;
 
 interface SectionConfig {
   key: SectionKey;
@@ -220,50 +214,96 @@ function getWorkflowInfo(exp: Experiment, key: string) {
   return null;
 }
 
+/** Left-margin phase list/timeline for the fullscreen editor: click to jump to a phase, drag to reorder. */
+const PhaseTimeline: React.FC<{ experimentId: string }> = ({ experimentId }) => {
+  const { projects, updateExperiment } = useLabStore();
+  const [draggedPhase, setDraggedPhase] = useState<string | null>(null);
+
+  let project: (typeof projects)[number] | null = null;
+  let exp: Experiment | null = null;
+  for (const p of projects) {
+    const found = p.exps.find((e) => e.id === experimentId);
+    if (found) { project = p; exp = found; break; }
+  }
+  if (!project || !exp) return null;
+  const phases = getExperimentPhases(exp);
+
+  const reorder = (from: string, to: string) => {
+    if (from === to) return;
+    const next = phases.filter((p) => p !== from);
+    next.splice(next.indexOf(to), 0, from);
+    updateExperiment(project!.id, exp!.id, { phases: next });
+  };
+
+  return (
+    <aside aria-label="Phase timeline" className="w-44 shrink-0 min-h-0 flex flex-col border-r border-[var(--line)] overflow-y-auto">
+      <h2 className="px-3 pt-3 pb-2 m-0 text-[11px] font-semibold uppercase tracking-wide text-[var(--mut)]">Phases</h2>
+      {phases.length === 0 && (
+        <p className="px-3 text-[11px] text-[var(--mut)] leading-snug">No phases yet — add one with “Add a phase” in the editor.</p>
+      )}
+      <ol className="m-0 list-none p-2 space-y-1">
+        {phases.map((key) => {
+          const meta = getWorkflowPhaseMeta(key, exp!);
+          const data = getExperimentPhaseData(exp!, key);
+          return (
+            <li key={key}>
+              <button
+                type="button"
+                draggable
+                onDragStart={() => setDraggedPhase(key)}
+                onDragEnd={() => setDraggedPhase(null)}
+                onDragOver={(e) => { if (draggedPhase) e.preventDefault(); }}
+                onDrop={(e) => { e.preventDefault(); if (draggedPhase) reorder(draggedPhase, key); setDraggedPhase(null); }}
+                title="Click to jump to the phase · drag to reorder"
+                onClick={() => document.querySelector(`[data-phase-section="${key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className={`w-full !justify-start text-left rounded-md border px-2 py-1.5 flex items-center gap-2 transition-colors cursor-grab ${meta.colorTheme.border} ${draggedPhase === key ? 'opacity-50' : 'hover:bg-[var(--sel)]'}`}
+              >
+                <span className={`w-2 h-2 rounded-full shrink-0 ${meta.colorTheme.badge}`} />
+                <span className="min-w-0 flex-1">
+                  <span data-phase-label className="block text-[11px] font-medium text-[var(--ink)] truncate">{meta.shortLabel}</span>
+                  <span className="block text-[10px] font-mono text-[var(--mut)]">
+                    {data.startDate ? data.startDate.slice(5) : data.duration || '—'}
+                  </span>
+                </span>
+                {data.completed && <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400" title="Completed">✓</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </aside>
+  );
+};
+
 export const ExperimentModal: React.FC = () => {
-  const { activeModalExpId, isModalFullScreen, closeModal, toggleModalFullScreen, projects } = useLabStore();
+  const { activeModalExpId, closeModal, projects } = useLabStore();
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || useDialogStore.getState().activeDialog || !activeModalExpId) return;
-      if (isModalFullScreen) toggleModalFullScreen();
-      else closeModal();
+      closeModal();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeModalExpId, isModalFullScreen, toggleModalFullScreen, closeModal]);
+  }, [activeModalExpId, closeModal]);
 
   if (!activeModalExpId || !projects.some((project) => project.exps.some((experiment) => experiment.id === activeModalExpId))) return null;
 
   return (
-    <div
-      onClick={(event) => { if (event.target === event.currentTarget) closeModal(); }}
-      className={`fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 ${isModalFullScreen ? 'p-0' : 'p-4'}`}
-    >
+    <div className="fixed inset-0 bg-[var(--bg)] z-50">
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={isModalFullScreen ? 'Full-screen experiment editor' : 'Experiment editor'}
-        className={`bg-[var(--bg)] shadow-2xl flex transition-all duration-200 ${isModalFullScreen
-          ? 'w-full h-full max-h-none rounded-none overflow-hidden'
-          : 'w-full max-w-[880px] max-h-[92vh] rounded-xl p-5 border border-[var(--line)]'}`}
+        aria-label="Full-screen experiment editor"
+        className="bg-[var(--bg)] w-full h-full flex overflow-hidden"
       >
-        {isModalFullScreen ? (
-          <FullscreenWorkspace experimentId={activeModalExpId} />
-        ) : (
-          <ExperimentEditor experimentId={activeModalExpId} fullScreen={false} onDeleted={closeModal} headerActions={
-            <>
-              <button onClick={toggleModalFullScreen} title="Full screen" className="text-xs px-2.5 py-1.5"><Maximize2 size={14} /><span>Full Screen</span></button>
-              <button onClick={closeModal} title="Close" className="text-xs px-2.5 py-1.5"><X size={15} /></button>
-            </>
-          } />
-        )}
+        <FullscreenWorkspace experimentId={activeModalExpId} />
       </div>
     </div>
   );
 };
 
 const FullscreenWorkspace: React.FC<{ experimentId: string }> = ({ experimentId }) => {
-  const { openModal, closeModal, toggleModalFullScreen, projects, activeModalPhaseKey } = useLabStore();
+  const { openModal, closeModal, projects, activeModalPhaseKey } = useLabStore();
   const [sidebarWidth, setSidebarWidth] = useState(256);
   const [splitView, setSplitView] = useState<{ experimentId: string | null } | null>(null);
   const secondaryId = splitView?.experimentId;
@@ -273,7 +313,7 @@ const FullscreenWorkspace: React.FC<{ experimentId: string }> = ({ experimentId 
   return (
     <>
       <aside aria-label="Experiment sidebar" style={{ width: `min(${sidebarWidth}px, 40vw)` }} className="shrink-0 min-h-0 flex border-r border-[var(--line)]">
-        <ExperimentNavigation activeExperimentId={experimentId} onOpen={(id) => openModal(id, true)} onSplit={(id) => setSplitView({ experimentId: id })} />
+        <ExperimentNavigation activeExperimentId={experimentId} onOpen={(id) => openModal(id)} onSplit={(id) => setSplitView({ experimentId: id })} />
       </aside>
       <div
         role="separator"
@@ -291,13 +331,13 @@ const FullscreenWorkspace: React.FC<{ experimentId: string }> = ({ experimentId 
           if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); resizeSidebar(sidebarWidth + (event.key === 'ArrowLeft' ? -24 : 24)); }
         }}
       />
+      <PhaseTimeline experimentId={experimentId} />
       <div className="min-w-0 flex-1 flex overflow-x-auto">
         <ExperimentEditor
-          experimentId={experimentId} fullScreen split={Boolean(splitView)} snapPhase={activeModalPhaseKey} paneLabel="Primary experiment editor" onDeleted={closeModal}
+          experimentId={experimentId} split={Boolean(splitView)} snapPhase={activeModalPhaseKey} paneLabel="Primary experiment editor" onDeleted={closeModal}
           headerActions={
             <>
               <button onClick={() => setSplitView(splitView ? null : { experimentId: null })} title="Splitscreen" aria-pressed={Boolean(splitView)} className="text-xs px-2.5 py-1.5"><Columns2 size={14} /><span>Splitscreen</span></button>
-              <button onClick={toggleModalFullScreen} title="Exit full screen" className="text-xs px-2.5 py-1.5"><Minimize2 size={14} /><span>Exit Full Screen</span></button>
               <button onClick={closeModal} title="Close" className="text-xs px-2.5 py-1.5"><X size={15} /></button>
             </>
           }
@@ -305,7 +345,7 @@ const FullscreenWorkspace: React.FC<{ experimentId: string }> = ({ experimentId 
         {splitView && (
           hasSecondary ? (
             <ExperimentEditor
-              experimentId={secondaryId} fullScreen split paneLabel="Secondary experiment editor" onDeleted={() => setSplitView(null)}
+              experimentId={secondaryId} split paneLabel="Secondary experiment editor" onDeleted={() => setSplitView(null)}
               headerActions={<button onClick={() => setSplitView(null)} title="Close split screen" className="text-xs px-2.5 py-1.5"><X size={15} /><span>Close split screen</span></button>}
             />
           ) : (
@@ -325,7 +365,6 @@ const FullscreenWorkspace: React.FC<{ experimentId: string }> = ({ experimentId 
 
 interface ExperimentEditorProps {
   experimentId: string;
-  fullScreen: boolean;
   headerActions: React.ReactNode;
   onDeleted: () => void;
   paneLabel?: string;
@@ -333,7 +372,7 @@ interface ExperimentEditorProps {
   snapPhase?: string | null;
 }
 
-const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activeModalExpId, fullScreen: isModalFullScreen, headerActions, onDeleted, paneLabel, split, snapPhase }) => {
+const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activeModalExpId, headerActions, onDeleted, paneLabel, split, snapPhase }) => {
   const {
     projects,
     papers,
@@ -351,9 +390,7 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
   const [activeLightboxBlock, setActiveLightboxBlock] = useState<ImageBlock | null>(null);
   const [enlargedImage, setEnlargedImage] = useState<ImageBlock | null>(null);
   const [isLightboxZoomed, setIsLightboxZoomed] = useState(false);
-  const [activeSectionTab, setActiveSectionTab] = useState<ActiveSectionTab>('all');
   const [draggedPhase, setDraggedPhase] = useState<string | null>(null);
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
 
   // Find project and experiment
   let currentProject = null;
@@ -369,14 +406,14 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
   }
 
   useEffect(() => {
-    if (!isModalFullScreen || !pinnedHeader.current) return;
+    if (!pinnedHeader.current) return;
     const header = pinnedHeader.current;
     const updateHeight = () => modalSurface.current?.style.setProperty('--experiment-header-height', `${header.getBoundingClientRect().height}px`);
     updateHeight();
     const observer = new ResizeObserver(updateHeight);
     observer.observe(header);
     return () => observer.disconnect();
-  }, [isModalFullScreen, activeModalExpId]);
+  }, [activeModalExpId]);
 
   useEffect(() => {
     modalSurface.current?.scrollTo({ top: 0 });
@@ -384,9 +421,9 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
 
   // Runs after the scroll-to-top effect above so a phase click lands on its section.
   useEffect(() => {
-    if (!isModalFullScreen || !snapPhase) return;
+    if (!snapPhase) return;
     document.getElementById(`${paneId}-experiment-section-${snapPhase}`)?.scrollIntoView({ block: 'start' });
-  }, [activeModalExpId, snapPhase, isModalFullScreen, paneId]);
+  }, [activeModalExpId, snapPhase, paneId]);
 
   useEffect(() => {
     if (!activeLightboxBlock) return;
@@ -446,10 +483,7 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
   const remainingCustomPhases = (currentExp.customPhases || []).filter(
     (cp) => !includedPhaseSet.has(cp.id)
   );
-  const sectionList =
-    isModalFullScreen || activeSectionTab === 'all'
-      ? visibleSections
-      : visibleSections.filter((s) => s.key === activeSectionTab);
+  const sectionList = visibleSections;
 
   const handleAddPhase = (key: string) => {
     if (!currentProject || !currentExp) return;
@@ -508,7 +542,6 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
     updateExperiment(currentProject.id, currentExp.id, {
       phases: getExperimentPhases(currentExp).filter((p) => p !== key),
     });
-    if (activeSectionTab === key) setActiveSectionTab('all');
   };
 
   const handleReorderPhase = (from: string, to: string) => {
@@ -546,9 +579,9 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
   return (
     <>
         <div ref={modalSurface} role={paneLabel ? 'region' : undefined} aria-label={paneLabel} data-experiment-scroll className={`min-h-0 flex-1 overflow-y-auto flex flex-col ${split ? 'min-w-80' : 'min-w-0'} ${paneLabel ? 'border-r border-[var(--line)]' : ''}`}>
-        <div ref={pinnedHeader} className={isModalFullScreen ? 'sticky top-0 z-30 bg-[var(--bg)] shrink-0' : ''}>
+        <div ref={pinnedHeader} className="sticky top-0 z-30 bg-[var(--bg)] shrink-0">
         {/* Header row */}
-        <div aria-label="Experiment title" className={`flex flex-wrap items-center gap-3 pb-3 border-b border-[var(--line)] ${isModalFullScreen ? 'px-4 md:px-6 pt-3' : ''}`}>
+        <div aria-label="Experiment title" className="flex flex-wrap items-center gap-3 pb-3 border-b border-[var(--line)] px-4 md:px-6 pt-3">
           <input
             type="text"
             aria-label="Experiment name"
@@ -565,11 +598,11 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
           {headerActions}
         </div>
 
-        {isModalFullScreen && <div ref={setToolbarTarget} />}
+        <div ref={setToolbarTarget} />
         </div>
 
         {/* Metadata options row */}
-        <div className={`flex items-center gap-3 flex-wrap py-3 border-b border-[var(--line)] text-xs ${isModalFullScreen ? 'mx-4 md:mx-6' : ''}`}>
+        <div className="flex items-center gap-3 flex-wrap py-3 border-b border-[var(--line)] text-xs mx-4 md:mx-6">
           <label className="flex items-center gap-1.5 font-medium">
             <span>Status</span>
             <select
@@ -648,15 +681,11 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
         </div>
 
         {/* Section Navigation Tab Bar */}
-        <div className={`flex items-center gap-1.5 py-2.5 overflow-x-auto border-b border-[var(--line)] text-xs shrink-0 select-none ${isModalFullScreen ? 'mx-4 md:mx-6' : ''}`}>
+        <div className="flex items-center gap-1.5 py-2.5 overflow-x-auto border-b border-[var(--line)] text-xs shrink-0 select-none mx-4 md:mx-6">
           <button
             type="button"
-            onClick={() => { setActiveSectionTab('all'); if (isModalFullScreen) modalSurface.current?.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            className={`px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeSectionTab === 'all'
-                ? 'bg-[var(--ink)] text-[var(--bg)] shadow-xs'
-                : 'hover:bg-[var(--sel)] text-[var(--mut)] hover:text-[var(--ink)]'
-            }`}
+            onClick={() => modalSurface.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer hover:bg-[var(--sel)] text-[var(--mut)] hover:text-[var(--ink)]"
           >
             <span>All Sections</span>
           </button>
@@ -671,24 +700,19 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
             const wf = getWorkflowInfo(currentExp, sec.key);
             const isCompleted = wf ? wf.isCompleted : false;
             const hasContent = hasText || hasMedia;
-            const isActive = !isModalFullScreen && activeSectionTab === sec.key;
 
             return (
               <button
                 key={sec.key}
                 type="button"
-                draggable={isModalFullScreen && Boolean(sec.hasWorkflowFields)}
+                draggable={Boolean(sec.hasWorkflowFields)}
                 onDragStart={() => setDraggedPhase(sec.key)}
                 onDragEnd={() => setDraggedPhase(null)}
                 onDragOver={(e) => { if (draggedPhase && sec.hasWorkflowFields) e.preventDefault(); }}
                 onDrop={(e) => { e.preventDefault(); if (draggedPhase && sec.hasWorkflowFields) handleReorderPhase(draggedPhase, sec.key); setDraggedPhase(null); }}
-                title={isModalFullScreen && sec.hasWorkflowFields ? 'Drag to reorder phases' : undefined}
-                onClick={() => { if (isModalFullScreen) document.getElementById(`${paneId}-experiment-section-${sec.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); else setActiveSectionTab(sec.key); }}
-                className={`px-2.5 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 whitespace-nowrap border cursor-pointer ${
-                  isActive
-                    ? 'bg-[var(--card)] border-[var(--acc)] text-[var(--ink)] shadow-xs'
-                    : 'border-transparent hover:bg-[var(--sel)] text-[var(--mut)] hover:text-[var(--ink)]'
-                }`}
+                title={sec.hasWorkflowFields ? 'Drag to reorder phases' : undefined}
+                onClick={() => document.getElementById(`${paneId}-experiment-section-${sec.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="px-2.5 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 whitespace-nowrap border border-transparent hover:bg-[var(--sel)] text-[var(--mut)] hover:text-[var(--ink)] cursor-pointer"
               >
                 <span className={sec.badgeTextClass}>{sec.icon}</span>
                 <span>{sec.label}</span>
@@ -709,12 +733,7 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
                   </span>
                 )}
                 {hasContent && !isCompleted && (
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      isActive ? 'bg-[var(--acc)]' : 'bg-emerald-500'
-                    }`}
-                    title="Section contains content"
-                  />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Section contains content" />
                 )}
               </button>
             );
@@ -722,11 +741,8 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
         </div>
 
         {/* Sections Container */}
-        <div className={`py-3 shrink-0 ${isModalFullScreen ? 'space-y-8 w-full max-w-6xl mx-auto px-4 md:px-6' : 'space-y-4'}`}>
+        <div className="py-3 shrink-0 space-y-8 w-full max-w-6xl mx-auto px-4 md:px-6">
           {sectionList.map((sec) => {
-            const isCollapsed = Boolean(
-              !isModalFullScreen && activeSectionTab === 'all' && collapsedSections[sec.key]
-            );
             const val = sec.hasWorkflowFields
               ? getExperimentPhaseData(currentExp, sec.key).content
               : ((currentExp as any)[sec.key] || '');
@@ -767,23 +783,14 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
               <div
                 key={`${currentExp.id}_${sec.key}`}
                 id={`${paneId}-experiment-section-${sec.key}`}
+                data-phase-section={sec.hasWorkflowFields ? sec.key : undefined}
                 role="region"
                 aria-label={`${sec.label} section`}
                 style={{ scrollMarginTop: 'calc(var(--experiment-header-height, 80px) + 8px)' }}
-                className={isModalFullScreen ? 'min-w-0' : 'border border-[var(--line)] rounded-xl bg-[var(--card)]/60 backdrop-blur-xs overflow-hidden transition-all shadow-xs'}
+                className="min-w-0"
               >
                 {/* Section Header */}
-                <div
-                  className={`flex items-center justify-between py-2.5 flex-wrap gap-2 ${isModalFullScreen ? '' : 'px-3.5 bg-[var(--card)] border-b border-[var(--line)]/70 cursor-pointer select-none'}`}
-                  onClick={() => {
-                    if (!isModalFullScreen && activeSectionTab === 'all') {
-                      setCollapsedSections((prev) => ({
-                        ...prev,
-                        [sec.key]: !prev[sec.key],
-                      }));
-                    }
-                  }}
-                >
+                <div className="flex items-center justify-between py-2.5 flex-wrap gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div
                       className={`p-1.5 rounded-lg border flex items-center justify-center shrink-0 ${sec.badgeClass}`}
@@ -792,7 +799,7 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <h2 className={`m-0 font-semibold text-[var(--ink)] tracking-tight ${isModalFullScreen ? 'text-lg' : 'text-xs'}`}>
+                        <h2 className="m-0 font-semibold text-[var(--ink)] tracking-tight text-lg">
                           {sec.label}
                         </h2>
                         {isCompleted && (
@@ -964,28 +971,13 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
                       </div>
                     )}
 
-                    {!isModalFullScreen && activeSectionTab === 'all' && (
-                      <button
-                        type="button"
-                        className="p-1 text-[var(--mut)] hover:text-[var(--ink)] transition-colors"
-                        title={isCollapsed ? 'Expand section' : 'Collapse section'}
-                      >
-                        {isCollapsed ? (
-                          <ChevronRight size={14} />
-                        ) : (
-                          <ChevronDown size={14} />
-                        )}
-                      </button>
-                    )}
                   </div>
                 </div>
 
                 {/* Section Content */}
-                {!isCollapsed && (
-                  <div className={`${isModalFullScreen ? 'py-3' : 'p-3'} space-y-3`}>
+                <div className="py-3 space-y-3">
                     <SectionConflicts experimentId={currentExp.id} sectionKey={sec.key} />
-                    {isModalFullScreen ? (
-                      <Suspense fallback={<p className="text-xs text-[var(--mut)]">Loading text editor…</p>}>
+                    <Suspense fallback={<p className="text-xs text-[var(--mut)]">Loading text editor…</p>}>
                         <SectionTextEditor label={sec.label} value={val} onChange={(value) => handleSectionTextChange(sec.key, value)}
                           toolbarTarget={toolbarTarget}
                           toolbarActive={sec.key === toolbarSection}
@@ -1016,45 +1008,20 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
                             return uploaded.preview_url || uploaded.url;
                           }}
                         />
-                      </Suspense>
-                    ) : (
-                    <textarea aria-label={`${sec.label} text`}
-                      value={val}
-                      onChange={(e) => handleSectionTextChange(sec.key, e.target.value)}
-                      placeholder={sec.placeholder}
-                      className={`w-full bg-[var(--bg)] p-3 border border-[var(--line)] rounded-lg text-sm transition-all focus:border-[var(--acc)] focus:ring-1 focus:ring-[var(--acc)]/30 font-sans leading-relaxed ${
-                        activeSectionTab !== 'all'
-                          ? 'min-h-[220px]'
-                          : sec.minHeight
-                      }`}
-                    />
-                    )}
+                    </Suspense>
 
                     {sec.hasWorkflowFields && (
                       <PhaseDeviations projectId={currentProject.id} experimentId={currentExp.id}
                         phaseKey={sec.key} label={sec.label} entries={currentExp.deviations?.[sec.key] || []} />
                     )}
-
-                    {!isModalFullScreen && <SectionAttachments
-                      projectId={currentProject.id}
-                      experimentId={currentExp.id}
-                      section={sec.key}
-                      label={sec.label}
-                      blocks={currentExp.blocks}
-                      onInspect={(block) => { setIsLightboxZoomed(false); setActiveLightboxBlock(block); }}
-                    />}
-                  </div>
-                )}
-                {isModalFullScreen && (
-                  <hr id={`${paneId}-experiment-section-${sec.key}-end`} aria-label={`${sec.label} end`} className="mt-2 mb-0 border-0 border-t-2 border-[var(--line)]" />
-                )}
+                </div>
+                <hr id={`${paneId}-experiment-section-${sec.key}-end`} aria-label={`${sec.label} end`} className="mt-2 mb-0 border-0 border-t-2 border-[var(--line)]" />
               </div>
             );
           })}
 
           {/* Remaining Phases: add them back or create custom */}
-          {(isModalFullScreen || activeSectionTab === 'all') && (
-            <div className="border border-dashed border-[var(--line)] rounded-xl p-3 bg-[var(--card)]/30">
+          <div className="border border-dashed border-[var(--line)] rounded-xl p-3 bg-[var(--card)]/30">
               <span className="text-[11px] font-medium text-[var(--mut)]">
                 Add a phase to this experiment:
               </span>
@@ -1091,10 +1058,8 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
                 </button>
               </div>
             </div>
-          )}
 
-          {isModalFullScreen && (
-            <section aria-label="Uploaded content" className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-3 md:p-4">
+          <section aria-label="Uploaded content" className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-3 md:p-4">
               <h2 className="m-0 text-sm font-semibold">Uploaded content</h2>
               <div className="divide-y divide-[var(--line)]">
                 {visibleSections.map((sec) => (
@@ -1107,7 +1072,6 @@ const ExperimentEditor: React.FC<ExperimentEditorProps> = ({ experimentId: activ
                 ))}
               </div>
             </section>
-          )}
         </div>
         </div>
 

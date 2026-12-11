@@ -19,6 +19,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({ project, papers }) => {
     filters,
     resetFilters,
     openModal,
+    protocols,
     addExperiment,
     updateExperiment,
     updateNodePositions,
@@ -76,6 +77,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({ project, papers }) => {
     const result = await promptCreateExperiment({
       project,
       papers,
+      protocols,
       parentExp,
       title: 'New Downstream Experiment',
       message: parentExp
@@ -91,7 +93,9 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({ project, papers }) => {
         result.status,
         result.priority,
         result.phases,
-        true
+        true,
+        result.customPhases,
+        result.builtinPhaseContent
       );
     }
   };

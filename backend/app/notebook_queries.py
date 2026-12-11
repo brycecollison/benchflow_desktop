@@ -96,6 +96,40 @@ class ExperimentRecord(BaseModel):
     notes_on_scope: list[str] = []
 
 
+class ProtocolsPage(BaseModel):
+    total: int
+    protocols: list[dict[str, Any]] = []
+
+
+def list_protocols(db_path: Path | str = DEFAULT_DB_PATH) -> dict[str, Any]:
+    """Protocol templates with the phases of their latest version. An older notebook without
+    the protocols table simply reports none."""
+    conn = connect(db_path)
+    try:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "protocols" not in tables:
+            return ProtocolsPage(total=0, protocols=[]).model_dump()
+        protocols = []
+        for row in conn.execute(
+            "SELECT id, name, description, current_version, updated_at FROM protocols ORDER BY name"
+        ):
+            latest = conn.execute(
+                "SELECT phases FROM protocol_versions WHERE protocol_id = ? ORDER BY version DESC LIMIT 1",
+                (row["id"],),
+            ).fetchone()
+            protocols.append({
+                "id": row["id"],
+                "name": row["name"],
+                "description": row["description"] or "",
+                "current_version": row["current_version"],
+                "updated_at": _iso(row["updated_at"]),
+                "phases": _json(latest["phases"]) if latest else [],
+            })
+        return ProtocolsPage(total=len(protocols), protocols=protocols).model_dump()
+    finally:
+        conn.close()
+
+
 def source_ref(experiment_id: str, section_key: str, block_index: Optional[int] = None) -> str:
     ref = f"benchflow://experiments/{experiment_id}/sections/{section_key}"
     return f"{ref}#block-{block_index}" if block_index is not None else ref

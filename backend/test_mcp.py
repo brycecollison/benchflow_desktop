@@ -318,7 +318,8 @@ class MCPProtocolTest(unittest.TestCase):
                 await session.initialize()
 
                 tools = (await session.list_tools()).tools
-                self.assertEqual({t.name for t in tools}, {"list_projects", "search_experiments", "get_experiment"})
+                self.assertEqual({t.name for t in tools},
+                                 {"list_projects", "search_experiments", "get_experiment", "list_protocols"})
                 for tool in tools:
                     self.assertTrue(tool.annotations.read_only_hint, f"{tool.name} must be annotated read-only")
                     self.assertFalse(tool.annotations.destructive_hint)
@@ -327,6 +328,7 @@ class MCPProtocolTest(unittest.TestCase):
 
                 resources = (await session.list_resources()).resources
                 self.assertIn("benchflow://projects", [str(r.uri) for r in resources])
+                self.assertIn("benchflow://protocols", [str(r.uri) for r in resources])
                 templates = [str(t.uri_template) for t in (await session.list_resource_templates()).resource_templates]
                 self.assertEqual(templates, [
                     "benchflow://projects/{project_id}",
@@ -339,6 +341,10 @@ class MCPProtocolTest(unittest.TestCase):
                 listed = await session.call_tool("list_projects", {})
                 self.assertFalse(listed.is_error)
                 self.assertEqual(listed.structured_content["projects"][0]["name"], "CRISPR Project")
+
+                protocols = await session.call_tool("list_protocols", {})
+                self.assertFalse(protocols.is_error)
+                self.assertIn("protocols", protocols.structured_content)
 
                 found = await session.call_tool("search_experiments", {"query": "electroporation", "limit": 3})
                 self.assertFalse(found.is_error)

@@ -306,8 +306,9 @@ export function getExperimentPhaseData(exp: Experiment, phaseKey: string): Phase
 }
 
 /**
- * Returns the phases included in the experiment, in canonical order.
- * Experiments without an explicit `phases` list get all 3 phases (legacy behavior).
+ * Returns the phases included in the experiment, in the order they were arranged in.
+ * Experiments without an explicit `phases` list (created before phases existed) get all
+ * 3 builtin phases; new experiments always carry an explicit list, possibly empty.
  */
 export function getExperimentPhases(exp: Experiment): WorkflowPhaseKey[] {
   if (!exp.phases) {
@@ -389,6 +390,34 @@ export interface CalendarEventItem {
   status: ExperimentStatus;
 }
 
+/** One phase in a protocol template. key is a builtin phase id, or '' for a custom phase. */
+export interface ProtocolPhase {
+  key: string;
+  name: string;
+  content: string;
+  duration: string;
+}
+
+export interface ProtocolVersion {
+  id: string;
+  version: number;
+  name: string;
+  description: string;
+  phases: ProtocolPhase[];
+  note: string;
+  created_at: string;
+}
+
+export interface Protocol {
+  id: string;
+  name: string;
+  description: string;
+  current_version: number;
+  updated_at: string;
+  phases: ProtocolPhase[];
+  versions?: ProtocolVersion[];
+}
+
 export interface Paper {
   id: string;
   name: string;
@@ -409,7 +438,7 @@ export interface LabState {
   papers: Paper[];
 }
 
-export type ViewType = 'p' | 'all' | 'pp' | 'calendar' | 'gantt' | 'settings';
+export type ViewType = 'p' | 'all' | 'pp' | 'calendar' | 'gantt' | 'settings' | 'protocols';
 
 export interface ViewState {
   type: ViewType;

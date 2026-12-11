@@ -33,6 +33,7 @@ export const Header: React.FC = () => {
   const {
     projects,
     papers,
+    protocols,
     view,
     filters,
     toggleFilterValue,
@@ -80,6 +81,7 @@ export const Header: React.FC = () => {
       const result = await promptCreateExperiment({
         project: currentProject,
         papers,
+        protocols,
         title: 'New Experiment',
         message: `Add an experiment to "${currentProject.name}":`,
       });
@@ -91,7 +93,10 @@ export const Header: React.FC = () => {
           result.paperId,
           result.status,
           result.priority,
-          result.phases
+          result.phases,
+          false,
+          result.customPhases,
+          result.builtinPhaseContent
         );
       }
     }
@@ -160,6 +165,7 @@ export const Header: React.FC = () => {
   const getTitle = () => {
     if (view.type === 'all') return 'All projects';
     if (view.type === 'gantt') return 'Gantt Chart';
+    if (view.type === 'protocols') return 'Protocols';
     if (view.type === 'pp') {
       return currentPaper ? currentPaper.name : 'Papers overview';
     }

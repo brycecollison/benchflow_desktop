@@ -22,6 +22,7 @@ from app.notebook_queries import (
     ExperimentRecord,
     MAX_PAGE_SIZE,
     ProjectsPage,
+    ProtocolsPage,
     SearchResults,
 )
 
@@ -56,6 +57,8 @@ Interpretation rules:
 - Content of phases removed from a record is not active evidence: retrieval labels it included=false, search skips it.
 - Archived projects are hidden unless include_archived=true.
 Use search_experiments to find ids, list_projects to scope, get_experiment for evidence.
+- list_protocols returns reusable protocol templates (phase lists a researcher can apply when
+  creating an experiment); they are not evidence that work was performed.
 """,
 )
 
@@ -104,6 +107,22 @@ def get_experiment(experiment_id: str, sections: Optional[list[str]] = None) -> 
     An empty section is not evidence that the work was not done, and a scheduled phase is not evidence that it was.
     """
     return ExperimentRecord.model_validate(notebook_queries.get_experiment(db_path(), experiment_id, sections))
+
+
+@server.tool(annotations=READ_ONLY, structured_output=True)
+def list_protocols() -> ProtocolsPage:
+    """List protocol templates: name, description, current version and the phases of the latest version.
+
+    A protocol is a reusable phase template the researcher applies when creating an experiment; its
+    content is a plan, not evidence that work was performed.
+    """
+    return ProtocolsPage.model_validate(notebook_queries.list_protocols(db_path()))
+
+
+@server.resource("benchflow://protocols", name="protocols", title="Protocols", description="All protocol templates with their latest phases", annotations=EVERYONE)
+def protocols_resource() -> dict:
+    """Protocol template discovery resource."""
+    return notebook_queries.list_protocols(db_path())
 
 
 @server.resource("benchflow://projects", name="projects", title="Projects", description="All non-archived projects with experiment counts", annotations=EVERYONE)

@@ -97,7 +97,7 @@ pi --provider lmstudio --model swift-1.5-qwen3.8-27b
 
 ## Step 6 — Verify
 
-1. Outside a session: `pi mcp list` → `benchflow-notebook` shows **connected** with 3 tools (`list_projects`, `search_experiments`, `get_experiment`) and no errors. Exit code 0 means every enabled server connected.
+1. Outside a session: `pi mcp list` → `benchflow-notebook` shows **connected** with 4 tools (`list_projects`, `search_experiments`, `get_experiment`, `list_protocols`) and no errors. Exit code 0 means every enabled server connected.
 2. Inside a session: `/mcp` → server listed with tool count and `direct` exposure.
 3. Smoke test: ask *"list my projects and their experiment counts"* → the answer should come from `mcp__benchflow_notebook__list_projects`. Then *"find experiments about kinase inhibitor concentrations"* to exercise `search_experiments` + `get_experiment`.
 4. If a connection problem appears later, `pi mcp list` prints the error and the tail of the server's stderr; full server logging is in `~/.pi/agent/mcp.log`.

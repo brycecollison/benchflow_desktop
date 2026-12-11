@@ -24,8 +24,8 @@ t('clearing custom filter restores all phases', filterKeys.every((key) => !hidde
 
 t('legacy exp gets all 3 phases',
   JSON.stringify(getExperimentPhases(base)) === '["experimentalProtocol","dataAcquisition","dataAnalysis"]');
-t('explicit phases -> canonical order subset',
-  JSON.stringify(getExperimentPhases({ ...base, phases: ['dataAnalysis', 'experimentalProtocol'] })) === '["experimentalProtocol","dataAnalysis"]');
+t('explicit phases keep their stored (reorderable) order',
+  JSON.stringify(getExperimentPhases({ ...base, phases: ['dataAnalysis', 'experimentalProtocol'] })) === '["dataAnalysis","experimentalProtocol"]');
 t('explicit empty phases array stays empty',
   getExperimentPhases({ ...base, phases: [] }).length === 0);
 t('null phases retain legacy defaults',
@@ -56,8 +56,8 @@ const customExp: any = {
   ],
 };
 
-t('custom phases preserved in experiment phases',
-  JSON.stringify(getExperimentPhases(customExp)) === '["dataAnalysis","phase_staining"]');
+t('custom phases preserved in experiment phases (stored order)',
+  JSON.stringify(getExperimentPhases(customExp)) === '["phase_staining","dataAnalysis"]');
 
 t('custom phase data retrieved correctly',
   getExperimentPhaseData(customExp, 'phase_staining').label === 'Tissue Staining' &&

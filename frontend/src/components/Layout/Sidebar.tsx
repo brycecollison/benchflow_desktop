@@ -12,6 +12,7 @@ import {
   FolderArchive,
   FlaskConical,
   Calendar,
+  ClipboardList,
   PanelLeftClose,
   Settings,
 } from 'lucide-react';
@@ -241,6 +242,19 @@ export const Sidebar: React.FC = () => {
               {scheduledCount}
             </span>
           )}
+        </div>
+
+        {/* Protocols link */}
+        <div
+          onClick={() => setView({ type: 'protocols' })}
+          className={`px-2 py-1.5 rounded-md cursor-pointer flex items-center gap-2 transition-colors ${
+            view.type === 'protocols'
+              ? 'bg-[var(--sel)] font-semibold'
+              : 'hover:bg-black/5 dark:hover:bg-white/5'
+          }`}
+        >
+          <ClipboardList size={15} className="text-[var(--mut)]" />
+          <span>Protocols</span>
         </div>
 
         {/* Settings link */}
