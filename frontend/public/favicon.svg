@@ -2,7 +2,7 @@
   <title>Benchflow</title>
   <rect width="32" height="32" rx="7" fill="#0f172a"/>
   <text x="3.6" y="14.6" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="12" fill="#f8fafc">B</text>
-  <text x="3.6" y="29" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="12" fill="#f8fafc">F</text>
-  <path d="M14 8h7v15h-7.5" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M13 20.6 9.9 23l3.1 2.4Z" fill="#2dd4bf"/>
+  <text x="21.1" y="29" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="12" fill="#f8fafc">F</text>
+  <path d="M14 8v15h2.8" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M17.3 20.6 20.4 23l-3.1 2.4Z" fill="#2dd4bf"/>
 </svg>

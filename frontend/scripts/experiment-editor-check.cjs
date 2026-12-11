@@ -41,6 +41,8 @@ const { chromium } = require('playwright');
         const mime = filename.endsWith('.png') ? 'image/png' : filename.endsWith('.pdf') ? 'application/pdf' : filename.endsWith('.csv') ? 'text/csv' : 'text/plain';
         return route.fulfill({ json: { filename, url: `/uploads/${filename}`, raw_url: `/uploads/${filename}`, content_type: mime, size: 64 } });
       }
+      if (request.url().endsWith('/sync/conflicts')) return route.fulfill({ json: [] });
+      if (request.url().includes('/api/protocols')) return route.fulfill({ json: [] });
       if (request.method() === 'POST') saved = request.postDataJSON();
       return route.fulfill({ json: request.method() === 'POST' ? { status: 'success' } : saved });
     });
@@ -110,7 +112,9 @@ const { chromium } = require('playwright');
     assert.equal(await editorProject.getAttribute('open'), '', 'Current parent project starts expanded');
     assert.equal(await completedProject.getAttribute('open'), null, 'Other projects start collapsed');
     for (const button of await navigation.locator('button[data-experiment-open]').all()) {
-      assert.deepEqual(await button.evaluate((element) => ({ justify: getComputedStyle(element).justifyContent, text: getComputedStyle(element).textAlign })), { justify: 'flex-start', text: 'left' }, 'Experiment titles are left aligned');
+      // Chrome now serializes flex-start as flow-start; accept both spellings.
+      const alignment = await button.evaluate((element) => ({ justify: getComputedStyle(element).justifyContent, text: getComputedStyle(element).textAlign }));
+      assert.ok(['flex-start', 'flow-start'].includes(alignment.justify) && alignment.text === 'left', `Experiment titles are left aligned: ${JSON.stringify(alignment)}`);
     }
     assert.equal(await navigation.getByRole('button', { name: 'Full experiment', exact: true }).getAttribute('aria-current'), 'page');
     await page.waitForFunction((element) => element.getBoundingClientRect().y === 0, await navigation.elementHandle());
@@ -320,7 +324,8 @@ const { chromium } = require('playwright');
     await selectionTools.getByRole('button', { name: 'Highlight', exact: true }).click();
     assert.equal(await purpose.locator('mark').textContent(), 'Hypothesis', 'Selection toolbar highlights text');
     assert.equal(await tools.getByRole('button', { name: 'Highlight', exact: true }).getAttribute('aria-pressed'), 'true', 'Pinned toolbar reflects highlighting');
-    assert((await experiment()).purpose.includes('<mark>'), 'Highlight is persisted in the Markdown field');
+    // The mark serializes as <mark data-color="…">, so match the tag, not a bare <mark>.
+    assert(/<mark[\s>]/.test((await experiment()).purpose), 'Highlight is persisted in the Markdown field');
     await tools.getByRole('button', { name: 'Undo', exact: true }).click();
     assert.equal(await purpose.locator('mark').count(), 0, 'Highlight supports undo');
     await tools.getByRole('button', { name: 'Redo', exact: true }).click();

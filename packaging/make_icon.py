@@ -1,6 +1,6 @@
 """Regenerate packaging/icon.ico (the exe and installer icon):  python packaging/make_icon.py
 
-A rounded dark tile with a white "B" (top left) and "F" (bottom left) connected by a teal
+A rounded dark tile with a white "B" (top left) and "F" (bottom right) connected by a teal
 flow-chart arrow - the Windows file-icon copy of frontend/public/favicon.svg. Drawn with
 Pillow (already a dependency).
 """
@@ -28,26 +28,27 @@ def tile(size: int) -> Image.Image:
         except OSError:
             continue
 
-    # "B" top left, "F" bottom left
-    for letter, y in (("B", size * 0.05), ("F", size * 0.53)):
+    # "B" top left, "F" bottom right
+    for letter, y, x, right_align in (("B", size * 0.05, size * 0.10, False), ("F", size * 0.53, size * 0.90, True)):
         if font is None:
-            draw.text((size * 0.10, y), letter, fill=WHITE)
+            draw.text((x, y), letter, fill=WHITE)
         else:
             box = draw.textbbox((0, 0), letter, font=font)
-            draw.text((size * 0.10 - box[0], y - box[1]), letter, font=font, fill=WHITE)
+            left = x - (box[2] - box[0]) if right_align else x
+            draw.text((left - box[0], y - box[1]), letter, font=font, fill=WHITE)
 
-    # Flow-chart arrow: out of B's right side, down, back left into F, arrowhead at F.
+    # Flow-chart arrow: out of B's right side, down, right into F, arrowhead at F.
     width = max(2, size // 64)
-    x_right = size * 0.78
-    y_top = size * 0.23
-    y_bottom = size * 0.69
+    x_left = size * 0.44
+    y_top = size * 0.25
+    y_bottom = size * 0.72
     draw.line(
-        [(size * 0.44, y_top), (x_right, y_top), (x_right, y_bottom), (size * 0.42, y_bottom)],
+        [(x_left, y_top), (x_left, y_bottom), (size * 0.53, y_bottom)],
         fill=TEAL, width=width, joint="curve",
     )
     head = size * 0.09
     draw.polygon(
-        [(size * 0.33, y_bottom), (size * 0.45, y_bottom - head), (size * 0.45, y_bottom + head)],
+        [(size * 0.64, y_bottom), (size * 0.53, y_bottom - head), (size * 0.53, y_bottom + head)],
         fill=TEAL,
     )
     return img
