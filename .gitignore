@@ -53,13 +53,10 @@ desktop.ini
 # and can be relocated with BENCHFLOW_DATA_DIR (see backend/app/paths.py)
 /backend/data/
 # --- desktop build (this repo) ---
-# 54 MB of seed media: rebuilt by packaging\build.ps1 from the web repo.
-# (Files already tracked from the first vendor commit stay tracked; this rule keeps
-# rebuilt/regenerated ones out of the next commit.)
-/seed/uploads/
-# The notebook itself is small and is what a clean machine imports on first run,
-# so it is version-controlled despite the `*.db` rule above.
-!/seed/benchflow.db
+# Optional local seed notebook; excluded from git and standard public builds.
+/seed/
+.pi/
+GRILL-ME.md
 /packaging/build/
 /packaging/dist/
 /packaging/output/

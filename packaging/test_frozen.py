@@ -7,7 +7,7 @@ Standalone:  venv\\Scripts\\python.exe packaging\\test_frozen.py
 This opens the real window on the real WebView2 runtime - that is the point. The PyInstaller
 failure mode is a binary plugin that only breaks inside _MEIPASS, and it is invisible until a
 TIFF preview is asked for. Everything the run writes goes into a throwaway BENCHFLOW_DATA_DIR,
-so it never touches the notebook in %LOCALAPPDATA% or the seed folder it reads.
+so it never touches the notebook in %LOCALAPPDATA%.
 
 What it proves (packaging acceptance):
   the exe starts, /api/health answers, and GET / returns the built UI out of the bundle;
@@ -15,8 +15,8 @@ What it proves (packaging acceptance):
   a graceful close runs the closing backup (a new snapshot lands in history/);
   Benchflow.exe --mcp answers tools/list over stdio.
 
-shortcut: no .nd2 exists in seed/uploads, so the ND2 row of the parity checklist (§8.1) is still
-a manual step. Drop a real .nd2 into seed/uploads and it is picked up automatically.
+shortcut: no .nd2 exists in backend/tests/fixtures, so the ND2 row of the parity checklist (§8.1) is still
+a manual step. Drop a real .nd2 into backend/tests/fixtures and it is picked up automatically.
 """
 import json
 import os
@@ -33,8 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EXE = Path(os.environ.get("BENCHFLOW_EXE") or (ROOT / "dist" / "Benchflow" / "Benchflow.exe"))
-SEED_DB = ROOT / "seed" / "benchflow.db"
-SAMPLE_DIRS = [ROOT / "seed" / "uploads", ROOT / "backend" / "tests" / "fixtures"]
+SAMPLE_DIRS = [ROOT / "backend" / "tests" / "fixtures"]
 START_TIMEOUT = 120  # a frozen first start unpacks nothing but imports a lot
 
 IMAGE_EXTS = {".tif", ".tiff"}
@@ -52,6 +51,36 @@ def _sample(exts: set) -> Path | None:
     return None
 
 
+def _write_fixture_db(path: Path) -> Path:
+    """Create a tiny self-contained synthetic notebook so frozen tests never rely on seed/."""
+    backend_dir = str(ROOT / "backend")
+    if backend_dir not in sys.path:
+        sys.path.insert(0, backend_dir)
+    from sqlmodel import Session, SQLModel, create_engine
+    from app.models import ExperimentDB, ProjectDB
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    engine = create_engine(f"sqlite:///{path}")
+    try:
+        SQLModel.metadata.create_all(engine)
+        with Session(engine) as session:
+            session.add(ProjectDB(id="proj-smoke", name="Smoke Test Project"))
+            session.add(
+                ExperimentDB(
+                    id="exp-smoke",
+                    project_id="proj-smoke",
+                    name="Synthetic Smoke Assay",
+                    status="Planned",
+                    priority="Med",
+                    purpose="Verify frozen bundle startup, uploads, and read-only MCP.",
+                )
+            )
+            session.commit()
+    finally:
+        engine.dispose()
+    return path
+
+
 def _env(tmp: Path) -> dict:
     """One throwaway data set for the run. BENCHFLOW_DATA_DIR moves the notebook, the uploads
     and the logs with it (app/paths.py), so a handful of keys is enough to isolate the run."""
@@ -59,10 +88,9 @@ def _env(tmp: Path) -> dict:
     env["BENCHFLOW_DATA_DIR"] = str(tmp / "data")
     env["BENCHFLOW_APP_DATA"] = str(tmp / "appdata")       # instance lock + WebView2 profile
     env["BENCHFLOW_CONFIG_DIR"] = str(tmp / "config")
-    (tmp / "data").mkdir(parents=True, exist_ok=True)
-    # Pre-place the notebook so the first-run import dialog never appears: the test is about the
-    # bundle, and an unanswered modal dialog would sit there until the timeout.
-    shutil.copy2(SEED_DB, tmp / "data" / "benchflow.db")
+    # Pre-place a synthetic notebook so the first-run import dialog never appears: the test is
+    # about the bundle, and an unanswered modal dialog would sit there until the timeout.
+    _write_fixture_db(tmp / "data" / "benchflow.db")
     return env
 
 
@@ -137,9 +165,6 @@ def _newest_snapshot(history: Path) -> int:
 
 
 def test_frozen_build_end_to_end() -> None:
-    if not SEED_DB.is_file():
-        raise AssertionError(f"needs the seed notebook to test with: {SEED_DB}")
-
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as raw:
         tmp = Path(raw)
         env = _env(tmp)
@@ -208,7 +233,8 @@ def test_frozen_build_serves_mcp_over_stdio() -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as raw:
         tmp = Path(raw)
         env = dict(os.environ)
-        env["BENCHFLOW_DB_PATH"] = str(SEED_DB)      # the MCP server only ever reads
+        fixture_db = _write_fixture_db(tmp / "mcp_fixture.db")
+        env["BENCHFLOW_DB_PATH"] = str(fixture_db)   # the MCP server only ever reads
         env["BENCHFLOW_LOG_DIR"] = str(tmp / "logs")
         proc = subprocess.Popen([str(EXE), "--mcp"], env=env,
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -262,6 +288,8 @@ def test_bundle_holds_no_cloud_sdk_and_no_writable_state() -> None:
     cloud = ("boto3", "botocore", "aws", "azure", "msal", "google", "dropbox", "boxsdk")
     for path in internal.iterdir():
         assert not path.name.lower().startswith(cloud), f"{path.name} in the bundle - a cloud SDK"
+        assert not path.name.lower().startswith("aspose"), f"{path.name} in the bundle - removed OneNote dependency"
+    assert not (internal / "seed").exists(), "seed/ must not be bundled in public builds"
     for name in ("benchflow.db", "lab_state.json", "data", "uploads", "logs", "webview"):
         assert not (EXE.parent / name).exists(), f"{name} beside the exe - the build writes into its install folder"
 

@@ -12,8 +12,8 @@ the portable fallback.
 their output back with AttachConsole (desktop.py: attach_console) and --mcp re-opens the pipes
 the MCP client handed it (desktop.py: reopen_stdio_pipes).
 
-The seed notebook is bundled so a clean machine can import it on first run (app/paths.py:
-SEED_DIR). Drop it from `datas` to ship an empty app.
+The optional seed notebook (`seed/`) is omitted in standard public builds; if present, it is
+bundled so a clean machine can import it on first run (app/paths.py: SEED_DIR).
 """
 from pathlib import Path
 
@@ -42,13 +42,12 @@ else:
     print("[spec] build/android/benchflow-companion.apk is missing: this build will not include the phone app")
 
 hiddenimports = [
-    *collect_submodules("aspose.note"),   # the .one importer reaches its own submodules lazily
     *collect_submodules("imagecodecs"),   # the TIFF codecs are C extensions imported by name
     *collect_submodules("tifffile"),
     *collect_submodules("nd2"),
     *collect_submodules("webview"),       # pywebview picks the EdgeChromium backend at runtime
 ]
-for _pkg in ("imagecodecs", "tifffile", "nd2", "aspose-note-foss"):
+for _pkg in ("imagecodecs", "tifffile", "nd2"):
     datas += collect_data_files(_pkg)
     datas += copy_metadata(_pkg)          # some packages ask importlib.metadata at import
 

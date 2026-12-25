@@ -194,8 +194,8 @@ def apply_exp_dict(e: "ExperimentDB", d: Dict[str, Any]) -> None:
 
 
 # -- revisions and tombstones, for every writer -------------------------------------------
-# A session hook rather than calls in each writer: the window's save, the position PATCH, the
-# OneNote importer and the phone ops all bump `rev` the same way, and none can forget to.
+# A session hook rather than calls in each writer: the window's save, the position PATCH,
+# and the phone ops all bump `rev` the same way, and none can forget to.
 
 _NOT_CONTENT = {"rev", "device_id", "updated_at", "created_at"}
 

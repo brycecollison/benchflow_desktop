@@ -38,8 +38,8 @@ and a newer version picks the notebook up where it is.
 ## First run
 
 The app asks once, before it writes anything: *Copy an existing Benchflow notebook in now?*
-**Yes** opens a folder picker — it defaults to the notebook bundled with the app, so accepting the
-default imports that copy; **No** starts an empty notebook. Either way the source is copied and the
+**Yes** opens a folder picker so you can select an existing notebook folder; **No** starts a fresh
+starter notebook. Either way the source is copied and the
 original is never written to. After that **this app owns its own notebook and the web app owns its
 own.** Neither one sees the other's edits, and there is no sync between them — Settings shows the
 exact file paths, and the OneDrive backup is what carries a notebook between machines.

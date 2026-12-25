@@ -28,7 +28,7 @@ if (-not (Test-Path $py)) {
 
 if ($Seed) {
     Write-Host "`n=== refresh seed\\ from the web app ===" -ForegroundColor Cyan
-    $web = if ($WebRepo) { $WebRepo } else { Join-Path (Split-Path -Parent $root) "benchflow_web" }
+    $web = if ($WebRepo) { $WebRepo } elseif ($env:BENCHFLOW_WEB_REPO) { $env:BENCHFLOW_WEB_REPO } else { Join-Path (Split-Path -Parent $root) "benchflow_web" }
     $webDb = Join-Path $web "backend\data\benchflow.db"
     if (-not (Test-Path $webDb)) { throw "No notebook to copy at $webDb - pass -WebRepo <path to the web checkout>" }
     New-Item -ItemType Directory -Force -Path (Join-Path $root "seed\data") | Out-Null

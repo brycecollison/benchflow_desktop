@@ -22,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[2]
 def _web_checkout() -> Path:
     """The reference checkout: BENCHFLOW_WEB_REPO, else the sibling folder named in UPSTREAM.md."""
     candidates = [os.environ.get("BENCHFLOW_WEB_REPO") or "",
-                  str(ROOT.parent / "benchflow_web" / "Lab-Planner-ELN"),
                   str(ROOT.parent / "benchflow_web")]
     for candidate in candidates:
         if candidate and (Path(candidate) / "backend" / "app" / "main.py").is_file():
@@ -41,8 +40,9 @@ SHARED_FILES = ["backend/mcp_server.py", "backend/requirements.txt", "frontend/p
 # Web-app files this repo dropped on purpose, each one referenced by nothing in the app or its
 # checks (see UPSTREAM.md). Anything missing that is NOT listed here still fails the test.
 DROPPED = {
+    "backend/app/onenote_importer.py",   # OneNote .one import excluded from the desktop build
     "frontend/src/App.css",              # nothing imports it; styles live in index.css + component CSS
-    "frontend/src/assets/hero.png",      # the hero image ships inside the notebook (seed/uploads)
+    "frontend/src/assets/hero.png",      # create-vite boilerplate
     "frontend/src/assets/react.svg",     # create-vite boilerplate
     "frontend/src/assets/vite.svg",      # create-vite boilerplate
     "frontend/public/icons.svg",         # no sprite/import reference anywhere

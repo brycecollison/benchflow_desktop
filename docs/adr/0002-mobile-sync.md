@@ -27,7 +27,7 @@ window may be open on the same notebook. Before this change the desktop could no
 
 - `experiments.rev`, `projects.rev`: one notebook-wide counter, set by a SQLAlchemy `before_flush`
   hook (`app/models.py`) whenever a row's content columns change. Every writer (window save, position
-  drag, OneNote import, phone ops) bumps it the same way. `device_id` records the last writer.
+  drag, phone ops) bumps it the same way. `device_id` records the last writer.
 - `tombstones`: a deleted experiment/project with its rev and data. A phone learns of deletes from
   them, and a phone edit to a deleted experiment restores it from `data` instead of dropping it.
 - `sync_conflicts`: the losing side of every conflict (`kept`, `parked`, `base` as JSON). Never

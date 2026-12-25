@@ -61,7 +61,7 @@ cp lmstudio.ts ~/.pi/agent/extensions/lmstudio.ts
 
 ## Step 4 — Configure pi's MCP server
 
-This repo ships a **project-level** MCP config at `.pi/mcp.json`:
+Create a **project-level** MCP config at `.pi/mcp.json` (git-ignored):
 
 ```json
 {

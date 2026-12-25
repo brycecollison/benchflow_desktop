@@ -103,11 +103,9 @@ does not merge rows: if both apps have edits, only the folder you point at arriv
 
 Before it writes anything, a fresh install asks *Copy an existing Benchflow notebook in now?*
 
-1. **Yes** opens a folder picker. Choose the web app's `backend` folder - the one holding `data\`
-   and `uploads\`. Any folder with `data\benchflow.db` in it works. The picker starts in the
-   notebook bundled with the build (`seed\`), so accepting the default imports that bundled copy
-   instead - pick the web app's folder explicitly.
-2. **No** starts an empty notebook, which you can fill in later.
+1. **Yes** opens a folder picker. Choose an existing notebook folder - the one holding `data\`
+   and `uploads\`. Any folder with `data\benchflow.db` in it works.
+2. **No** starts a fresh starter notebook, which you can edit or replace later.
 
 The app never asks twice. After that, importing is always a deliberate act from a terminal.
 
@@ -394,8 +392,7 @@ or seeds one. Starting the server needs no window open.
 Attachment **metadata** is visible (name, type, format, dimensions, ND2/TIFF scientific fields,
 table cell previews); attachment **contents** are not served and no `uploads\` path is returned.
 Search is literal, case-insensitive substring matching over names and section text - all terms must
-match; there is no fuzzy, semantic or image search. `mcp_integration_planning.md` records the
-design and open questions; `MCP_setup.md` walks through a working client setup.
+match; there is no fuzzy, semantic or image search. `MCP_setup.md` walks through a working client setup.
 
 ## Developing this app
 
@@ -453,8 +450,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build.ps1
 ```
 
 That builds the UI, then `dist\Benchflow\Benchflow.exe`, then checks the result with
-`packaging\test_frozen.py` (frozen imports, data paths, the first-run seed landing, a real `.tif`
-upload and preview, and the exe's own `--mcp` tool list) and stops there if that fails. The
+`packaging\test_frozen.py` (frozen imports, data paths, synthetic `.tif`/`.csv` upload and preview
+from `backend\tests\fixtures\`, and the exe's own `--mcp` tool list) and stops there if that fails. The
 installer comes out at `dist\installer\Benchflow-<version>-Setup.exe` (Inno Setup 6 must be
 installed), and a portable build at `dist\Benchflow-<version>-windows-portable.zip`. Flags:
 `-SkipTest`, `-SkipInstaller`, `-Seed`.
@@ -511,7 +508,6 @@ and stop that process after checking it is the one you mean.
 ```text
 benchflow_desktop/
 ├── packaging/              # build.ps1, benchflow.spec (PyInstaller), setup.iss, test_frozen.py
-├── seed/                   # the notebook bundled with a fresh install (db + state + uploads)
 ├── frontend/
 │   ├── src/
 │   │   ├── components/     # FlowCanvas, Layout, Modal (editor + attachments), Views
@@ -563,12 +559,21 @@ write in; the OneDrive backup is what carries a notebook between machines.
 | `docs/security-checklist.md` | Threat model for a local app with no authentication |
 | `UPSTREAM.md` | The web-app commit this was vendored from and the diff between the trees |
 | `MCP_setup.md` | A working MCP client setup, step by step |
-| `mcp_integration_planning.md` | MCP design, protocol research, roadmap |
 
 ## Changelog
 
 Dates are the day the work was checked against a build, not the day it was written.
 The web app is the reference implementation — see `UPSTREAM.md` for which commit was vendored.
+
+### 1.1.2 — 2026-12-24 — public release packaging and dual license
+
+- **License:** Dual-licensed under PolyForm Noncommercial License 1.0.0 and a separate Commercial
+  License (see `LICENSE`).
+- **Streamlined standalone installer:** No bundled seed notebook or OneNote `.one` runtime
+  dependencies (`aspose-note-foss` removed). Choosing **No** on first run initializes the built-in
+  starter notebook; choosing **Yes** lets you select any local notebook folder.
+- **Frozen smoke test:** `packaging/test_frozen.py` now uses a self-contained synthetic database
+  and fixtures under `backend/tests/fixtures/`.
 
 ### 1.1.1 — 2026-11-20 — dialogs fit short screens
 
@@ -762,8 +767,7 @@ one `Benchflow.exe`, installed per user without admin rights, notebook and uploa
   thread, and the API serves the built frontend itself, so window and API share one origin and
   there is no CORS (`docs/adr/0001-api-runs-inside-the-window-process.md`).
 - **First run.** Asked once, before anything is written: copy an existing notebook in (it is
-  copied, the original is never written to; the folder picker defaults to the notebook bundled in
-  `seed\`), or start with an empty notebook. A network share is refused.
+  copied, the original is never written to), or start with the built-in starter notebook. A network share is refused.
 - **One window at a time.** Exclusive lock file plus a liveness check; a second launch raises the
   window that is already there, and a lock left behind by a crash or a killed test run does not
   wedge startup (see the empty-`desktop.lock` fix below).
@@ -858,20 +862,16 @@ These are the ✗ / empty rows in `docs/parity-checklist.md`, spelled out:
 1. **ND2 attachment preview (row 3) — no sample exists.** Neither repo contains a `.nd2`, so
    `test_frozen.py` cannot upload one into the frozen exe. The ND2 code path is the same Python the
    web app runs, but the PyInstaller question (does `imagecodecs`/`tifffile` read an ND2 inside
-   `_MEIPASS`) is unproven. Drop a real `.nd2` into `seed\uploads\` and the frozen test picks it up
+   `_MEIPASS`) is unproven. Drop a real `.nd2` into `backend\tests\fixtures\` and the frozen test picks it up
    by itself.
-2. **OneNote `.one` import (row 5) — needs the same sample the web app imported.** `aspose.note` and
-   its `Python.Runtime.dll` are bundled, but the assembly loads only when an import actually runs, so
-   a broken bundle would surface as an error at import time, not at startup. Experiment counts must
-   be compared against the web app's import of the same file.
-3. **The `private_mode` fix above is not proven by running the UI** — only pinned at the source
+2. **The `private_mode` fix above is not proven by running the UI** — only pinned at the source
    level. Row 11 still needs: set a sidebar width, close, reopen, confirm it survived.
-4. **Every `human` row in the parity table and the launch checklist** — double-click launch with no
+3. **Every `human` row in the parity table and the launch checklist** — double-click launch with no
    console window and the Benchflow taskbar icon, a clean laptop with no Node/Python, the native
    folder dialog in Settings, the scheduled backup task while the app is closed, and uninstall →
    reinstall keeping the notebook. None of that can be checked from this environment; each is a
    click-through on the machine the app will actually live on.
-5. **The installer has only ever been run on the machine that built it.** `packaging\build.ps1`
+4. **The installer has only ever been run on the machine that built it.** `packaging\build.ps1`
    produced `dist\installer\Benchflow-1.0.0-Setup.exe` (68 MB) on 2026-11-03; it installed silently
    into `%LOCALAPPDATA%\Programs\Benchflow`, and that installed `Benchflow.exe` started, served
    `/api/health` and wrote its log. What that does not cover: a laptop with no Node/Python and no
@@ -886,5 +886,11 @@ has decided the direction yet.
 
 ## License
 
-MIT License.
+Benchflow is dual-licensed:
+
+- **Noncommercial use:** [PolyForm Noncommercial License 1.0.0](LICENSE) (academic, educational,
+  charitable, government, and personal research use).
+- **Commercial use:** Requires a separate commercial license from the copyright holder. For
+  inquiries, contact **@brycecollison** on GitHub or open an issue on
+  [brycecollison/benchflow_desktop](https://github.com/brycecollison/benchflow_desktop/issues).
 

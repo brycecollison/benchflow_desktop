@@ -64,7 +64,8 @@ FRONTEND_DIST = (BASE_DIR / "frontend" / "dist") if FROZEN else (BASE_DIR.parent
 # First-run notebook import reads this folder: the web app's backend/ (data/ + uploads/),
 # or the seed/ copy that the build bundles next to the exe (<_MEIPASS>/seed).
 SEED_DIR = (BASE_DIR.parent / "seed") if not FROZEN else (BASE_DIR / "seed")
-WEB_APP_SOURCE = Path("../benchflow_web/backend")
+_web_repo = (os.environ.get("BENCHFLOW_WEB_REPO") or "").strip()
+WEB_APP_SOURCE = (Path(_web_repo).expanduser() / "backend") if _web_repo else (BASE_DIR.parent.parent / "benchflow_web" / "backend")
 
 # WebView2's own profile (cookies, cache). Kept out of the temp dir so a WebView2 profile is
 # never left behind there, and never inside Program Files.

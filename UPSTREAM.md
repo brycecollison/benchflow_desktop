@@ -8,7 +8,7 @@ source or its data folder.
 ```
 vendored-from: 612dbc5e6d5ca0c7ad23b57b16d2d703611eb51b
 vendored-on:   2026-11-03
-web-app repo:  <path-to-benchflow-web-repo>
+web-app repo:  $BENCHFLOW_WEB_REPO (default: ../benchflow_web)
 ```
 
 ## Porting a change from the web app
@@ -30,9 +30,10 @@ Deleted from the vendored copy; none is referenced by the app or by its checks.
 
 | Path | Why it went |
 |---|---|
+| `backend/app/onenote_importer.py`, `backend/import_onenote.py` | OneNote `.one` import excluded from the desktop build |
 | `frontend/README.md` | create-vite boilerplate (`# React + TypeScript + Vite`) |
 | `frontend/src/App.css` | nothing imports it - styles live in `index.css` plus the component CSS files |
-| `frontend/src/assets/hero.png`, `react.svg`, `vite.svg` | create-vite boilerplate; the hero image the UI shows ships inside the notebook (`seed/uploads`) |
+| `frontend/src/assets/hero.png`, `react.svg`, `vite.svg` | create-vite boilerplate |
 | `frontend/public/icons.svg` | no reference in `src/` or `index.html` |
 | `backend/uploads/` (`/.gitkeep`) | the web layout's data folder. This build writes to `%LOCALAPPDATA%\Benchflow` (`app/paths.py`) |
 
@@ -41,7 +42,7 @@ its `DROPPED` set, so a future re-vendor does not quietly re-add them.
 
 ## Data seed
 
-`seed/` (gitignored except the notebook itself) is a **copy** of the web app's data at the
-moment of the snapshot, used to seed the desktop app's own data folder on first run
-(`backend/app/seed.py`). It is rebuilt by `packaging/build.ps1` from
-`<web-app repo>/backend/data` + `backend/uploads`. Nothing ever copies the other way.
+`seed/` is git-ignored and not shipped in public builds. When running locally with `-Seed`,
+`packaging/build.ps1` can optionally copy a notebook snapshot into `seed/` from
+`$BENCHFLOW_WEB_REPO/backend/data` + `backend/uploads` for local-only testing (`backend/app/seed.py`).
+Nothing ever copies the other way.

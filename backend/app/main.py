@@ -451,32 +451,6 @@ def reset_to_default(session: Session = Depends(get_session)):
     return {"status": "reset", "state": state}
 
 
-class OneNoteImportRequest(BaseModel):
-    section_path: Optional[str] = None
-    project_name: Optional[str] = "Imported Project"
-
-
-@app.post("/api/lab/import/onenote")
-def import_onenote_endpoint(
-    req: OneNoteImportRequest,
-    session: Session = Depends(get_session)
-):
-    from app.onenote_importer import import_onenote_section, DEFAULT_ONENOTE_SECTION
-    path = req.section_path or DEFAULT_ONENOTE_SECTION
-    name = req.project_name or "Imported Project"
-    try:
-        result = import_onenote_section(
-            section_file_path=path,
-            project_name=name,
-            session=session,
-            upload_dir=UPLOAD_DIR,
-        )
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-
 # Granular position update endpoint (optimized for drag-and-drop on flowchart)
 class PositionPayload(BaseModel):
     px: float
